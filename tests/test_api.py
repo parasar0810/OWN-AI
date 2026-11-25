@@ -1,0 +1,112 @@
+"""HTTP API tests. Document/RAG endpoints use FakeLLM (see test_store_rag) — not real Ollama."""
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from test_store_rag import FakeLLM
+
+import ownai.api as api
+from ownai.ollama import Ollama, OllamaError
+from ownai.rag import DocumentIndex
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setattr(api, "docs", DocumentIndex(FakeLLM()))
+    api._hits.clear()
+    api.reset_demo()
+    return TestClient(api.app)
+
+
+def test_health(client):
+    assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_items_include_pca_coordinates(client):
+    items = client.get("/api/items").json()
+    assert len(items) == 20 and len(items[0]["xy"]) == 2 and len(items[0]["vector"]) == 16
+
+
+@pytest.mark.parametrize("algo", ["bruteforce", "kdtree", "hnsw"])
+def test_search_text_query(client, algo):
+    r = client.post("/api/search", json={"query": "binary search tree", "k": 3, "algorithm": algo}).json()
+    assert [x["category"] for x in r["results"]] == ["cs"] * 3
+    assert r["latency_ms"] >= 0 and "not a learned embedding" in r["encoder"]
+
+
+def test_search_validation(client):
+    assert client.post("/api/search", json={"k": 3}).status_code == 422
+    assert client.post("/api/search", json={"query": "x", "k": 99}).status_code == 422
+    assert client.post("/api/search", json={"query": "x", "metric": "hamming"}).status_code == 422
+    assert client.post("/api/search", json={"vector": [0.1] * 5}).status_code == 422
+
+
+def test_compare(client):
+    r = client.post("/api/compare", json={"query": "pizza", "k": 5}).json()["results"]
+    assert r["kdtree"]["recall_vs_bruteforce"] == 1.0
+
+
+def test_insert_delete_and_cap(client, monkeypatch):
+    new = client.post("/api/items", json={"text": "heap sort algorithm"}).json()["id"]
+    assert any(i["id"] == new for i in client.get("/api/items").json())
+    assert client.delete(f"/api/items/{new}").status_code == 200
+    assert client.delete(f"/api/items/{new}").status_code == 404
+    monkeypatch.setattr(api, "MAX_DEMO_ITEMS", 20)
+    assert client.post("/api/items", json={"text": "x"}).status_code == 409
+
+
+def test_reset_restores_builtin_items(client):
+    client.delete("/api/items/1")
+    assert client.post("/api/demo/reset").json()["items"] == 20
+
+
+def test_index_explorer_endpoints(client):
+    h = client.get("/api/index/hnsw?metric=euclidean").json()
+    assert h["nodes_per_layer"][0] == 20 and h["layers"][0]["edges"]
+    k = client.get("/api/index/kdtree").json()
+    assert k["size"] == 20 and k["nodes"]
+
+
+def test_benchmarks_endpoint(client):
+    j = client.get("/api/benchmarks").json()
+    assert "available" in j
+
+
+def test_rag_flow_with_fake_llm(client):
+    assert client.post("/api/documents", json={"title": "HNSW notes", "text": "HNSW builds a layered graph."}).status_code == 201
+    a = client.post("/api/ask", json={"question": "how does the hnsw graph work"}).json()
+    assert a["grounded"] and a["sources"][0]["title"] == "HNSW notes"
+
+
+def test_llm_rate_limit(client, monkeypatch):
+    monkeypatch.setattr(api, "LLM_RATE", 2)
+    codes = [client.post("/api/retrieve", json={"question": "graph"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_ollama_down_returns_503(client, monkeypatch):
+    dead = Ollama(base_url="http://127.0.0.1:9", timeout_s=1)
+    monkeypatch.setattr(api, "docs", DocumentIndex(dead))
+    r = client.post("/api/documents", json={"title": "t", "text": "some text"})
+    assert r.status_code == 503 and r.json()["error"]["code"] == "ollama_unavailable"
+
+
+def test_ollama_client_errors():
+    def handler(request):
+        if request.url.path == "/api/embed":
+            return httpx.Response(200, json={"embeddings": [[0.1, 0.2], [0.3]]})
+        return httpx.Response(404)
+    o = Ollama(base_url="http://x")
+    o._client = httpx.Client(base_url="http://x", transport=httpx.MockTransport(handler))
+    with pytest.raises(OllamaError, match="Inconsistent"):
+        o.embed(["a", "b"])
+    with pytest.raises(OllamaError, match="not found"):
+        o.generate("hi")
+    with pytest.raises(ValueError):
+        o.embed([" "])
+
+
+@pytest.mark.skipif(not Ollama().available(), reason="Ollama not running locally")
+def test_real_ollama_embedding_dimension():
+    """Runs only when a real Ollama with the configured embed model is reachable."""
+    v = Ollama().embed(["vector search"])[0]
+    assert len(v) == 768
