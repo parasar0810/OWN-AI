@@ -70,9 +70,16 @@ def main() -> None:
     ap.add_argument("--out", default="benchmarks/results.json")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--metric", default="euclidean", choices=["euclidean", "cosine", "manhattan"])
+    ap.add_argument("--grid", default="", help="Comma-separated NxD list, e.g. 1000x16,5000x128")
+    ap.add_argument("--queries", type=int, default=0)
     a = ap.parse_args()
-    grid = [(1000, 16), (2000, 128)] if a.quick else [(1000, 16), (5000, 16), (20000, 16), (5000, 128), (20000, 128), (5000, 768)]
+    if a.grid:
+        grid = [tuple(int(x) for x in g.lower().split("x")) for g in a.grid.split(",")]
+    else:
+        grid = [(1000, 16), (2000, 128)] if a.quick else [(1000, 16), (5000, 16), (10000, 16), (2000, 128), (5000, 128), (2000, 768)]
     q, k, ef = (50, 10, 50) if a.quick else (200, 10, 50)
+    if a.queries:
+        q = a.queries
     runs = [run(n, d, q, k, a.metric, a.seed, ef) for n, d in grid]
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),

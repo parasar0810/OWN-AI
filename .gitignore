@@ -22,3 +22,5 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 data/
+.ruff_cache/
+.pytest_cache/
