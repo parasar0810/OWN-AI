@@ -68,7 +68,11 @@ Reproduce with `python -m ownai.benchmark` (full grid, about 20 minutes on this 
 - Retrieval uses brute force below 10 chunks and HNSW above that, keeping only passages within a cosine distance of 0.7.
 - The model (`llama3.2` by default) must answer only from the passages and cite them as `[n]`. With no relevant passage it refuses, and an uncited answer is flagged.
 
-The pipeline is tested against a fake Ollama client. `tests/test_api.py::test_real_ollama_embedding_dimension` runs only when a local Ollama is reachable; it has **not** been run for this release, so no answer-quality numbers are claimed.
+**Verified with real models (2026-11-26, Ollama 0.40.18, CPU only):** `nomic-embed-text` returns 768-dimensional unit vectors, and `llama3.2` (3B) answered questions over the sample notes with a correct citation in 2–3 s per answer once loaded (19 s for the first, cold call). An off-topic question was refused. `tests/test_ollama_integration.py` runs this end to end when Ollama is available; CI has no Ollama, so it is skipped there.
+
+![RAG answer with citation from a real local model](docs/screenshots/rag-live.png)
+
+Testing with `llama3.2:1b` found that a citation-only reply (`[1] [1]`) was being accepted as grounded; such replies are now rejected (`test_rag_rejects_citation_only_answers`). The 1B model also sometimes added claims the passage did not support. Citation checks confirm *which* passage is referenced, not that the sentence follows from it, so a 3B or larger model is recommended.
 
 ## Run it
 
@@ -114,7 +118,7 @@ Interactive docs: `/docs`.
 ## Tests
 
 ```bash
-pytest          # 63 passed, 1 skipped (real Ollama)
+pytest          # 68 passed with a local Ollama; 66 passed, 2 skipped without it
 ruff check .
 ```
 

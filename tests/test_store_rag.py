@@ -134,6 +134,14 @@ def test_rag_flags_uncited_answers():
     assert a.answer and not a.grounded and "unverified" in a.message
 
 
+def test_rag_rejects_citation_only_answers():
+    # Found with llama3.2:1b, which answered "[1] [1]".
+    idx = DocumentIndex(FakeLLM(reply="[1] [1]"))
+    idx.add_document("HNSW notes", "HNSW builds a layered graph.")
+    a = idx.ask("hnsw graph")
+    assert not a.grounded and "without an answer" in a.message
+
+
 def test_rag_dimension_mismatch_is_reported():
     idx = DocumentIndex(FakeLLM())
     idx.add_document("A", "hnsw graph")

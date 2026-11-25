@@ -23,6 +23,7 @@ The first version of OWN-AI was a single C++17 server (`legacy/cpp/main.cpp`, cp
 | 4 | RAG prompt: "If [the context] doesn't [contain relevant information], just use your own general knowledge" | Answers could be presented as document-grounded when they weren't | Answer only from passages, cite `[n]`, refuse ("documents do not contain this information") when no passage passes the 0.7 cut-off; uncited answers are flagged | `test_rag_refuses_without_relevant_passages`, `test_rag_flags_uncited_answers` |
 | 5 | Hand-rolled JSON parsing; any input accepted | Malformed input could crash or be misread | Pydantic request models with size and range limits; errors as `{"error": {code, message}}` | `test_search_validation` |
 | 6 | Server bound `0.0.0.0` with `CORS *`, unlimited inserts | Unsafe for a public demo | Same-origin by default, demo collection capped (200), model endpoints rate-limited | `test_insert_delete_and_cap`, `test_llm_rate_limit` |
+| 8 | (found after migration, with a real 1B model) | A reply of only citations, e.g. `[1] [1]`, counted as grounded | Grounded answers must contain text besides citations; the prompt asks for full sentences | `test_rag_rejects_citation_only_answers` |
 | 7 | Single HTML page | — | React + TypeScript workbench: playground, index explorer (real graph/tree data), RAG assistant, benchmarks, API | browser checks at 1440/375 px |
 
 ## What was not carried over

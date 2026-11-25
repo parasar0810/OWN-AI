@@ -1,0 +1,14 @@
+# One-click deploy: Render dashboard → New → Blueprint → this repository.
+# Free web service (spins down after 15 min idle). Vector search, index explorer and
+# benchmarks work; the RAG assistant is disabled because no Ollama host is configured.
+services:
+  - type: web
+    name: own-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: OWNAI_TRUST_PROXY
+        value: "1"
+      - key: OWNAI_LLM_RATE_PER_MIN
+        value: "5"
