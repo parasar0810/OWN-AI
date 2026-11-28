@@ -44,8 +44,8 @@ function Overview({ go }: { go: (r: Route) => void }) {
         <Card title="KD-tree"><p className="text-sm text-ink-2">Exact. Median splits on the widest dimension, leaf buckets, branch-and-bound pruning. Fast in low dimensions, degrades as dimension grows.</p></Card>
         <Card title="HNSW"><p className="text-sm text-ink-2">Approximate. A layered proximity graph with the paper’s neighbour-selection heuristic; ef trades recall for latency.</p></Card>
       </div>
-      <Card title="Project history">
-        <p className="text-sm leading-relaxed text-ink-2">OWN-AI was first written in C++ (preserved in <code className="font-mono">legacy/cpp</code>). In November 2026 the engine, API and RAG pipeline were reimplemented in Python with AI pair-programming assistance. Porting surfaced three defects in the original — an invalid KD-tree pruning bound for cosine, a single cosine HNSW graph reused for every metric, and a neighbour-selection rule that fragmented the HNSW graph on clustered data — all fixed and covered by tests.</p>
+      <Card title="Engineering notes">
+        <p className="text-sm leading-relaxed text-ink-2">Three defects were found and fixed during development, each now covered by a test: an invalid KD-tree pruning bound for cosine distance, a single cosine HNSW graph reused for every metric, and a neighbour-selection rule that fragmented the HNSW graph on clustered data.</p>
       </Card>
     </div>
   );
@@ -87,7 +87,7 @@ export default function App() {
           </div>
         )}
       </main>
-      <footer className="border-t border-line"><div className="mx-auto max-w-[1200px] px-4 py-5 text-xs text-muted sm:px-6">OWN-AI · Priyanshu Parasar · Python engine (2026) · original C++ in legacy/cpp</div></footer>
+      <footer className="border-t border-line"><div className="mx-auto max-w-[1200px] px-4 py-5 text-xs text-muted sm:px-6">OWN-AI · Priyanshu Parasar · Python · NumPy · FastAPI</div></footer>
     </div>
   );
 }
