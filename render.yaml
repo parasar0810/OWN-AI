@@ -1,6 +1,7 @@
 # One-click deploy: Render dashboard → New → Blueprint → this repository.
-# Free web service (spins down after 15 min idle). Vector search, index explorer and
-# benchmarks work; the RAG assistant is disabled because no Ollama host is configured.
+# Free web service (spins down after 15 min idle). The public demo answers RAG questions with
+# Google Gemini (free tier) because the instance can't run a local model; set GEMINI_API_KEY
+# in the dashboard. Locally, OWN-AI uses Ollama (OWNAI_LLM_PROVIDER=ollama, the default).
 services:
   - type: web
     name: own-ai
@@ -8,7 +9,17 @@ services:
     plan: free
     healthCheckPath: /api/health
     envVars:
+      - key: OWNAI_LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
       - key: OWNAI_TRUST_PROXY
+        value: "1"
+      - key: OWNAI_SECURE_COOKIE
         value: "1"
       - key: OWNAI_LLM_RATE_PER_MIN
         value: "5"
+      - key: OWNAI_LLM_GLOBAL_PER_MIN
+        value: "15"
+      - key: OWNAI_MAX_DOC_CHARS
+        value: "20000"

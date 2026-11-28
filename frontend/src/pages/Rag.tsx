@@ -37,24 +37,31 @@ export function Rag() {
     try { setAns(await api.ask(question, 3)); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
   };
 
-  const up = status?.ollama.available;
+  const up = status?.llm.available;
+  const providerName = status?.llm.provider === "gemini" ? "Google Gemini" : "Ollama";
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.14em] text-blue">RAG assistant</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">Ask questions about your own documents</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">Documents are split into 250-word chunks (30-word overlap), embedded with Ollama, indexed with HNSW and retrieved by cosine distance. The model must cite passages; if nothing relevant is retrieved, no answer is generated.</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted">Documents are split into 250-word chunks (30-word overlap), embedded{status ? ` with ${providerName}` : ""}, indexed with this project's own HNSW and retrieved by cosine distance. The model must cite passages; if nothing relevant is retrieved, no answer is generated. Your documents are private to your browser session and cleared after 30 minutes idle.</p>
         </div>
-        {status && <Pill tone={up ? "ok" : "warn"}>{up ? `Ollama connected · ${status.ollama.embed_model} / ${status.ollama.gen_model}` : "Ollama not connected"}</Pill>}
+        {status && <Pill tone={up ? "ok" : "warn"}>{up ? `${providerName} · ${status.llm.embed_model} / ${status.llm.gen_model}` : `${providerName} not connected`}</Pill>}
       </header>
 
-      {status && !up && (
-        <div role="note" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <p className="font-medium">Live RAG needs a local Ollama server, which this deployment does not run.</p>
-          <p className="mt-1">Run it yourself: <code className="font-mono">ollama pull {status.ollama.embed_model} && ollama pull {status.ollama.gen_model}</code>, then start OWN-AI with <code className="font-mono">OLLAMA_URL=http://127.0.0.1:11434</code>. The vector search playground, index explorer and benchmarks work without it.</p>
+      {status && up && status.llm.provider === "gemini" && (
+        <div role="note" className="rounded-md border border-line bg-subtle px-4 py-3 text-sm text-ink-2">
+          This public demo uses Google’s hosted Gemini API (free tier) because it has no machine large enough for a local model. Don’t paste anything sensitive: on the free tier Google may use submitted content to improve its products. Running locally, OWN-AI uses Ollama instead. Requests are rate-limited and documents are capped at {status.llm.max_doc_chars.toLocaleString()} characters.
         </div>
       )}
+      {status && !up && status.llm.provider === "ollama" && (
+        <div role="note" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-medium">Live RAG needs a local Ollama server, which this deployment does not run.</p>
+          <p className="mt-1">Run it yourself: <code className="font-mono">ollama pull {status.llm.embed_model} && ollama pull {status.llm.gen_model}</code>, then start OWN-AI with <code className="font-mono">OLLAMA_URL=http://127.0.0.1:11434</code>. The vector search playground, index explorer and benchmarks work without it.</p>
+        </div>
+      )}
+      {status && !up && status.llm.provider === "gemini" && <Err>The hosted model is unavailable right now (missing key or quota reached). Vector search, the index explorer and benchmarks still work.</Err>}
       {error && <Err>{error}</Err>}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">

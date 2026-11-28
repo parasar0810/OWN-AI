@@ -5,18 +5,20 @@ import json
 import os
 import threading
 import time
-from collections import defaultdict, deque
+import uuid
+from collections import OrderedDict, defaultdict, deque
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
 from .demo import DEMO, DIMS, encode_keywords, pca_2d
+from .gemini import Gemini
 from .ollama import Ollama, OllamaError
 from .rag import DocumentIndex
 from .store import VectorStore
@@ -30,13 +32,30 @@ TRUST_PROXY = os.getenv("OWNAI_TRUST_PROXY", "0") == "1"
 # Number of trusted proxies in front of the app. The client IP is the entry they appended,
 # counted from the right; left-most entries are client-controlled and can be spoofed.
 PROXY_HOPS = max(1, int(os.getenv("OWNAI_PROXY_HOPS", "1")))
+LLM_GLOBAL_RATE = int(os.getenv("OWNAI_LLM_GLOBAL_PER_MIN", "30"))  # protects a shared API quota
+MAX_DOC_CHARS = int(os.getenv("OWNAI_MAX_DOC_CHARS", "200000"))
+MAX_DOC_SANDBOXES = int(os.getenv("OWNAI_MAX_DOC_SANDBOXES", "100"))
+DOC_SANDBOX_TTL_S = int(os.getenv("OWNAI_DOC_SANDBOX_TTL_MIN", "30")) * 60
+DOC_COOKIE = "ownai_docs"
+SECURE_COOKIE = os.getenv("OWNAI_SECURE_COOKIE", "0") == "1"
 
 Metric = Literal["cosine", "euclidean", "manhattan"]
 Algorithm = Literal["bruteforce", "kdtree", "hnsw"]
 
 app = FastAPI(title="OWN-AI", version=__version__, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
-llm = Ollama()
-docs = DocumentIndex(llm)
+
+
+def make_llm():
+    """OWNAI_LLM_PROVIDER: "ollama" (default, local models) or "gemini" (hosted, for the public demo)."""
+    return Gemini() if os.getenv("OWNAI_LLM_PROVIDER", "ollama").lower() == "gemini" else Ollama()
+
+
+llm = make_llm()
+# Each visitor gets a private document collection (cookie-keyed), so nobody can retrieve text
+# another visitor pasted. Least-recently-used first; capped and expired after idle time.
+_doc_sandboxes: OrderedDict[str, list] = OrderedDict()  # id -> [DocumentIndex, last_seen]
+_doc_lock = threading.Lock()
+_global_hits: deque = deque()
 _demo_lock = threading.Lock()
 _hits: dict[str, deque] = defaultdict(deque)
 
@@ -135,13 +154,39 @@ def health():
     return {"status": "ok", "version": __version__}
 
 
+def visitor_docs(request: Request, response: Response) -> DocumentIndex:
+    sid = request.cookies.get(DOC_COOKIE, "")
+    try:
+        sid = str(uuid.UUID(sid, version=4))
+    except ValueError:
+        sid = str(uuid.uuid4())
+    now = time.monotonic()
+    with _doc_lock:
+        for old, (_, seen) in list(_doc_sandboxes.items()):
+            if now - seen > DOC_SANDBOX_TTL_S:
+                del _doc_sandboxes[old]
+        entry = _doc_sandboxes.pop(sid, None)
+        if entry is None:
+            while len(_doc_sandboxes) >= MAX_DOC_SANDBOXES:
+                _doc_sandboxes.popitem(last=False)
+            entry = [DocumentIndex(llm), now]
+        entry[1] = now
+        _doc_sandboxes[sid] = entry
+    response.set_cookie(DOC_COOKIE, sid, max_age=DOC_SANDBOX_TTL_S, httponly=True, samesite="lax", secure=SECURE_COOKIE)
+    return entry[0]
+
+
 @app.get("/api/status")
-def status():
+def status(request: Request, response: Response):
     up = llm.available()
-    return {"ollama": {"available": up, "url_configured": bool(os.getenv("OLLAMA_URL")), "embed_model": llm.embed_model,
-                       "gen_model": llm.gen_model, "installed_models": llm.models() if up else []},
+    docs = visitor_docs(request, response)
+    info = {"provider": llm.provider, "available": up, "embed_model": llm.embed_model, "gen_model": llm.gen_model,
+            "max_doc_chars": MAX_DOC_CHARS}
+    if llm.provider == "ollama":
+        info |= {"url_configured": bool(os.getenv("OLLAMA_URL")), "installed_models": llm.models() if up else []}
+    return {"llm": info,
             "demo": {"items": len(demo), "dims": DIMS, "max_items": MAX_DEMO_ITEMS},
-            "documents": {"docs": len(docs.docs), "chunks": len(docs.store), "dims": docs.store.dims}}
+            "documents": {"docs": len(docs.docs), "chunks": len(docs.store), "dims": docs.store.dims, "private": True}}
 
 
 @app.get("/api/items")
@@ -213,46 +258,57 @@ def benchmarks():
 
 
 # ------------------------------------------------------------------ documents + RAG
-def ollama_call(fn, *a):
+def llm_call(fn, *a):
+    now = time.monotonic()
+    with _doc_lock:
+        while _global_hits and now - _global_hits[0] > 60:
+            _global_hits.popleft()
+        if len(_global_hits) >= LLM_GLOBAL_RATE:
+            err(429, "rate_limited", "The demo's shared model quota is busy; try again in a minute.")
+        _global_hits.append(now)
     try:
         return fn(*a)
     except OllamaError as exc:
-        err(503, "ollama_unavailable", str(exc))
+        err(503, "llm_unavailable", str(exc))
 
 
 @app.get("/api/documents")
-def list_docs():
+def list_docs(request: Request, response: Response):
+    docs = visitor_docs(request, response)
     return [{k: v for k, v in d.items() if k != "chunk_ids"} for d in docs.docs.values()]
 
 
 @app.post("/api/documents", status_code=201)
-def add_doc(body: DocIn, request: Request):
+def add_doc(body: DocIn, request: Request, response: Response):
     rate_limit(request)
+    docs = visitor_docs(request, response)
+    if len(body.text) > MAX_DOC_CHARS:
+        err(413, "too_large", f"Documents are limited to {MAX_DOC_CHARS:,} characters here.")
     if len(docs.docs) >= 50:
         err(409, "limit_reached", "The document collection is capped at 50 documents.")
-    return {k: v for k, v in ollama_call(docs.add_document, body.title, body.text).items() if k != "chunk_ids"}
+    return {k: v for k, v in llm_call(docs.add_document, body.title, body.text).items() if k != "chunk_ids"}
 
 
 @app.delete("/api/documents/{doc_id}")
-def delete_doc(doc_id: int):
-    if not docs.remove_document(doc_id):
+def delete_doc(doc_id: int, request: Request, response: Response):
+    if not visitor_docs(request, response).remove_document(doc_id):
         err(404, "not_found", "No such document.")
     return {"deleted": doc_id}
 
 
 @app.post("/api/retrieve")
-def retrieve(body: AskIn, request: Request):
+def retrieve(body: AskIn, request: Request, response: Response):
     rate_limit(request)
-    passages, ms = ollama_call(docs.retrieve, body.question, body.k)
+    passages, ms = llm_call(visitor_docs(request, response).retrieve, body.question, body.k)
     return {"passages": passages, "latency_ms": round(ms, 3)}
 
 
 @app.post("/api/ask")
-def ask(body: AskIn, request: Request):
+def ask(body: AskIn, request: Request, response: Response):
     rate_limit(request)
-    a = ollama_call(docs.ask, body.question, body.k)
+    a = llm_call(visitor_docs(request, response).ask, body.question, body.k)
     return {"answer": a.answer, "grounded": a.grounded, "sources": a.sources, "model": a.model,
-            "embed_model": llm.embed_model, "message": a.message}
+            "embed_model": llm.embed_model, "provider": llm.provider, "message": a.message}
 
 
 # ------------------------------------------------------------------ web app

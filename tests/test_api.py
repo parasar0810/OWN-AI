@@ -6,12 +6,13 @@ from test_store_rag import FakeLLM
 
 import ownai.api as api
 from ownai.ollama import Ollama, OllamaError
-from ownai.rag import DocumentIndex
 
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setattr(api, "docs", DocumentIndex(FakeLLM()))
+    monkeypatch.setattr(api, "llm", FakeLLM())
+    api._doc_sandboxes.clear()
+    api._global_hits.clear()
     api._hits.clear()
     api.reset_demo()
     return TestClient(api.app)
@@ -111,9 +112,47 @@ def test_llm_rate_limit(client, monkeypatch):
 
 def test_ollama_down_returns_503(client, monkeypatch):
     dead = Ollama(base_url="http://127.0.0.1:9", timeout_s=1)
-    monkeypatch.setattr(api, "docs", DocumentIndex(dead))
+    monkeypatch.setattr(api, "llm", dead)
+    api._doc_sandboxes.clear()
     r = client.post("/api/documents", json={"title": "t", "text": "some text"})
-    assert r.status_code == 503 and r.json()["error"]["code"] == "ollama_unavailable"
+    assert r.status_code == 503 and r.json()["error"]["code"] == "llm_unavailable"
+
+
+def test_documents_are_private_per_visitor(client):
+    assert client.post("/api/documents", json={"title": "Secret", "text": "HNSW builds a layered graph."}).status_code == 201
+    assert "ownai_docs" in client.cookies
+    other = TestClient(api.app)  # a second visitor (own cookie jar)
+    assert other.get("/api/documents").json() == []
+    assert other.post("/api/retrieve", json={"question": "hnsw graph"}).json()["passages"] == []
+    assert other.get("/api/status").json()["documents"]["docs"] == 0
+    assert [d["title"] for d in client.get("/api/documents").json()] == ["Secret"]
+    forged = TestClient(api.app, cookies={"ownai_docs": "not-a-uuid"})
+    assert forged.get("/api/documents").json() == []
+
+
+def test_doc_sandboxes_are_capped(client, monkeypatch):
+    monkeypatch.setattr(api, "MAX_DOC_SANDBOXES", 2)
+    visitors = [TestClient(api.app) for _ in range(3)]
+    for v in visitors:
+        v.get("/api/documents")
+    assert len(api._doc_sandboxes) == 2
+
+
+def test_document_size_cap(client, monkeypatch):
+    monkeypatch.setattr(api, "MAX_DOC_CHARS", 10)
+    r = client.post("/api/documents", json={"title": "t", "text": "x" * 11})
+    assert r.status_code == 413 and r.json()["error"]["code"] == "too_large"
+
+
+def test_global_model_quota(client, monkeypatch):
+    monkeypatch.setattr(api, "LLM_GLOBAL_RATE", 2)
+    codes = [TestClient(api.app).post("/api/retrieve", json={"question": "graph"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_status_reports_provider(client):
+    s = client.get("/api/status").json()
+    assert s["llm"]["provider"] == "fake" and s["llm"]["available"] and s["documents"]["private"]
 
 
 def test_ollama_client_errors():

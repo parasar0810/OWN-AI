@@ -11,6 +11,8 @@ class OllamaError(RuntimeError):
 
 
 class Ollama:
+    provider = "ollama"
+
     def __init__(self, base_url: str | None = None, embed_model: str | None = None, gen_model: str | None = None,
                  timeout_s: float | None = None):
         self.base_url = (base_url or os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")

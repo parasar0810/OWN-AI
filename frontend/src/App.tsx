@@ -33,7 +33,7 @@ function Overview({ go }: { go: (r: Route) => void }) {
       <section className="max-w-3xl">
         <p className="font-mono text-xs uppercase tracking-[0.14em] text-blue">Vector search from first principles</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Three nearest-neighbour indexes, built from scratch and measured</h1>
-        <p className="mt-4 text-[1.02rem] leading-relaxed text-ink-2">OWN-AI implements brute-force, KD-tree and HNSW search in Python and NumPy — no FAISS, hnswlib or scikit-learn — with cosine, euclidean and manhattan distance, a reproducible benchmark, an index explorer, and a retrieval-augmented question-answering pipeline on local Ollama models.</p>
+        <p className="mt-4 text-[1.02rem] leading-relaxed text-ink-2">OWN-AI implements brute-force, KD-tree and HNSW search in Python and NumPy — no FAISS, hnswlib or scikit-learn — with cosine, euclidean and manhattan distance, a reproducible benchmark, an index explorer, and a retrieval-augmented question-answering pipeline on local Ollama models (Google Gemini in the public demo).</p>
         <div className="mt-6 flex flex-wrap gap-3">
           <button type="button" onClick={() => go("playground")} className="rounded-md bg-blue px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Open the playground</button>
           <button type="button" onClick={() => go("benchmarks")} className="rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium hover:border-ink-2">See the benchmarks</button>

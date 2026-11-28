@@ -2,7 +2,7 @@
 
 Brute-force, KD-tree and HNSW nearest-neighbour search written from scratch in Python and NumPy (no FAISS, no hnswlib), with cosine, euclidean and manhattan distance, a reproducible recall/latency benchmark, a FastAPI service, a React index explorer and a RAG pipeline on local Ollama models.
 
-**Live demo:** https://own-ai-jka3.onrender.com (free hosting; the first request after idle can take up to a minute). Search, the index explorer and benchmarks are live. The RAG assistant needs a local Ollama, so it is disabled online.
+**Live demo:** https://own-ai-jka3.onrender.com (free hosting; the first request after idle can take up to a minute). Search, the index explorer, benchmarks and the RAG assistant are all live. Online, RAG uses Google Gemini; locally it uses Ollama.
 
 > Built with AI pair-programming assistance. Defects found during development, and the tests that guard them, are listed in [`docs/ENGINEERING_NOTES.md`](docs/ENGINEERING_NOTES.md).
 
@@ -76,6 +76,17 @@ Reproduce with `python -m ownai.benchmark` (full grid, about 20 minutes on this 
 
 Testing with `llama3.2:1b` found that a citation-only reply (`[1] [1]`) was being accepted as grounded; such replies are now rejected (`test_rag_rejects_citation_only_answers`). The 1B model also sometimes added claims the passage did not support. Citation checks confirm *which* passage is referenced, not that the sentence follows from it, so a 3B or larger model is recommended.
 
+### Hosted provider for the public demo
+The free hosting instance can't run a local model, so the public demo sets `OWNAI_LLM_PROVIDER=gemini`: `gemini-embedding-001`, trimmed to 768 dimensions, and `gemini-3.5-flash-lite` (free tier). Retrieval still uses this project's own HNSW, and the same citation check and refusal rules apply. Verified 2026-11-28: a cited, grounded answer, and an off-topic question refused (`tests/test_gemini.py`, which runs when `GEMINI_API_KEY` is set).
+
+Public-demo safeguards:
+- Each visitor's documents are private (HttpOnly cookie sandbox, cleared after 30 minutes idle, at most 100 sandboxes).
+- Model calls are limited per visitor (`OWNAI_LLM_RATE_PER_MIN`) and in total (`OWNAI_LLM_GLOBAL_PER_MIN`), and documents are capped at `OWNAI_MAX_DOC_CHARS`.
+- The API key stays on the server, sent only in a request header.
+- The page warns visitors that on Gemini's free tier Google may use submitted content, so they shouldn't paste anything sensitive.
+
+![RAG answer from the public demo's Gemini provider](docs/screenshots/rag-gemini.png)
+
 ## Run it
 
 ```bash
@@ -100,6 +111,8 @@ To enable the RAG assistant, run Ollama separately (`ollama pull nomic-embed-tex
 | `OWNAI_EMBED_MODEL` / `OWNAI_GEN_MODEL` | `nomic-embed-text` / `llama3.2` | models |
 | `OWNAI_MAX_DEMO_ITEMS` | `200` | cap on the public demo collection |
 | `OWNAI_LLM_RATE_PER_MIN` | `10` | per-client limit on model calls |
+| `OWNAI_LLM_PROVIDER` | `ollama` | `gemini` uses `GEMINI_API_KEY` (or `GEMINI_API_KEY_FILE`) |
+| `OWNAI_LLM_GLOBAL_PER_MIN` / `OWNAI_MAX_DOC_CHARS` | `30` / `200000` | shared model-call cap and document size cap |
 | `OWNAI_TRUST_PROXY` | `0` | read the client IP from `X-Forwarded-For` (only behind a trusted proxy) |
 
 ## API
@@ -120,7 +133,7 @@ Interactive docs: `/docs`.
 ## Tests
 
 ```bash
-pytest          # 68 passed with a local Ollama; 66 passed, 2 skipped without it
+pytest          # 78 tests; the real-Ollama and real-Gemini tests skip unless those are available
 ruff check .
 ```
 
@@ -131,7 +144,7 @@ The tests check that the KD-tree and HNSW results match brute force for every me
 - In-memory, single process: there is no persistence.
 - HNSW deletes unlink the node without repairing the graph; after many deletes, rebuild.
 - The 16-D demo collection uses a hand-built keyword encoder for visualisation. It is not semantic.
-- The public demo runs without an LLM, on a free instance with too little memory for one, and is shared by all visitors. Built-in demo items can't be deleted, and model endpoints are rate-limited.
+- The public demo's vector collection is shared, so built-in items can't be deleted. RAG documents are private per visitor and live in memory, so a restart clears them.
 
 ## Author
 

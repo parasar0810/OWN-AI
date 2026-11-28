@@ -14,7 +14,10 @@ from ownai.store import VectorStore
 class FakeLLM:
     """Bag-of-words embedder over a fixed vocabulary + a scripted generator. NOT a real model."""
 
-    embed_model, gen_model = "fake-embed", "fake-gen"
+    embed_model, gen_model, provider = "fake-embed", "fake-gen", "fake"
+
+    def available(self):
+        return True
     VOCAB = ["hnsw", "graph", "layer", "kd", "tree", "split", "pizza", "dough", "oven", "cosine", "angle", "vector"]
 
     def __init__(self, reply="HNSW builds a layered graph [1]."):

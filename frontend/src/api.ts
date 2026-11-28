@@ -11,9 +11,9 @@ export type Item = { id: number; text: string; category: string; builtin: boolea
 export type SearchRes = { results: Item[]; latency_ms: number; algorithm: Algo; metric: Metric; query_vector: number[]; keyword_scores: Record<string, number> | null; encoder: string };
 export type CompareRes = { metric: Metric; k: number; items: number; results: Record<Algo, { ids: number[]; latency_ms: number; recall_vs_bruteforce: number | null }> };
 export type Status = {
-  ollama: { available: boolean; embed_model: string; gen_model: string; installed_models: string[] };
+  llm: { provider: string; available: boolean; embed_model: string; gen_model: string; max_doc_chars: number; installed_models?: string[] };
   demo: { items: number; dims: number; max_items: number };
-  documents: { docs: number; chunks: number; dims: number | null };
+  documents: { docs: number; chunks: number; dims: number | null; private?: boolean };
 };
 export type Hnsw = { metric: Metric; top_layer: number; entry: number; nodes_per_layer: number[]; directed_edges_per_layer: number[]; M: number; ef_construction: number; layers: { layer: number; nodes: number[]; edges: [number, number][] }[] };
 export type KdNode = { path: string; depth: number; leaf: boolean; axis?: number; split?: number; size: number; collapsed?: boolean };
