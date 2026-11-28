@@ -2,6 +2,8 @@
 
 Brute-force, KD-tree and HNSW nearest-neighbour search written from scratch in Python and NumPy (no FAISS, no hnswlib), with cosine, euclidean and manhattan distance, a reproducible recall/latency benchmark, a FastAPI service, a React index explorer and a RAG pipeline on local Ollama models.
 
+**Live demo:** https://own-ai-jka3.onrender.com (free hosting; the first request after idle can take up to a minute). Search, the index explorer and benchmarks are live. The RAG assistant needs a local Ollama, so it is disabled online.
+
 > Built with AI pair-programming assistance. Defects found during development, and the tests that guard them, are listed in [`docs/ENGINEERING_NOTES.md`](docs/ENGINEERING_NOTES.md).
 
 ![Index explorer](docs/screenshots/explorer.png)
@@ -129,7 +131,7 @@ The tests check that the KD-tree and HNSW results match brute force for every me
 - In-memory, single process: there is no persistence.
 - HNSW deletes unlink the node without repairing the graph; after many deletes, rebuild.
 - The 16-D demo collection uses a hand-built keyword encoder for visualisation. It is not semantic.
-- Not deployed publicly.
+- The public demo runs without an LLM, on a free instance with too little memory for one, and is shared by all visitors. Built-in demo items can't be deleted, and model endpoints are rate-limited.
 
 ## Author
 
