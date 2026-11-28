@@ -130,7 +130,7 @@ export function Playground() {
             <li key={it.id} className="flex min-w-0 items-center gap-2 rounded border border-line px-2.5 py-1.5 text-xs">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: CAT_COLOR[it.category] ?? CAT_COLOR.custom }} />
               <span className="min-w-0 flex-1 truncate">#{it.id} {it.text}</span>
-              <button type="button" onClick={async () => { await api.deleteItem(it.id); await load(); }} className="text-muted hover:text-red-700" aria-label={`Delete item ${it.id}`}>✕</button>
+              {!it.builtin && <button type="button" onClick={async () => { await api.deleteItem(it.id); await load(); }} className="text-muted hover:text-red-700" aria-label={`Delete item ${it.id}`}>✕</button>}
             </li>
           ))}
         </ul>

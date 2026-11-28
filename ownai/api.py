@@ -27,6 +27,9 @@ FRONTEND = ROOT / "frontend" / "dist"
 MAX_DEMO_ITEMS = int(os.getenv("OWNAI_MAX_DEMO_ITEMS", "200"))
 LLM_RATE = int(os.getenv("OWNAI_LLM_RATE_PER_MIN", "10"))
 TRUST_PROXY = os.getenv("OWNAI_TRUST_PROXY", "0") == "1"
+# Number of trusted proxies in front of the app. The client IP is the entry they appended,
+# counted from the right; left-most entries are client-controlled and can be spoofed.
+PROXY_HOPS = max(1, int(os.getenv("OWNAI_PROXY_HOPS", "1")))
 
 Metric = Literal["cosine", "euclidean", "manhattan"]
 Algorithm = Literal["bruteforce", "kdtree", "hnsw"]
@@ -73,7 +76,8 @@ async def headers(request: Request, call_next):
 
 def rate_limit(request: Request) -> None:
     fwd = request.headers.get("x-forwarded-for") if TRUST_PROXY else None
-    ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
+    hops = [h.strip() for h in fwd.split(",") if h.strip()] if fwd else []
+    ip = hops[-min(PROXY_HOPS, len(hops))] if hops else (request.client.host if request.client else "?")
     now, q = time.monotonic(), _hits[ip]
     while q and now - q[0] > 60:
         q.popleft()
@@ -158,6 +162,9 @@ def add_item(body: ItemIn):
 
 @app.delete("/api/items/{item_id}")
 def delete_item(item_id: int):
+    it = demo.get(item_id)
+    if it is not None and it.meta.get("builtin"):
+        err(403, "builtin_item", "Built-in demo items can't be deleted; add your own items to experiment.")
     if not demo.remove(item_id):
         err(404, "not_found", "No such item.")
     return {"deleted": item_id}

@@ -54,9 +54,35 @@ def test_insert_delete_and_cap(client, monkeypatch):
     assert client.post("/api/items", json={"text": "x"}).status_code == 409
 
 
-def test_reset_restores_builtin_items(client):
-    client.delete("/api/items/1")
+def test_builtin_items_cannot_be_deleted(client):
+    r = client.delete("/api/items/1")
+    assert r.status_code == 403 and r.json()["error"]["code"] == "builtin_item"
+    assert len(client.get("/api/items").json()) == 20
+
+
+def test_reset_removes_user_items(client):
+    client.post("/api/items", json={"text": "extra item"})
     assert client.post("/api/demo/reset").json()["items"] == 20
+
+
+def test_rate_limit_key_ignores_spoofed_forwarded_for(monkeypatch):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    monkeypatch.setattr(api, "TRUST_PROXY", True)
+    monkeypatch.setattr(api, "LLM_RATE", 1)
+    api._hits.clear()
+
+    def req(xff):
+        return Request({"type": "http", "headers": [(b"x-forwarded-for", xff.encode())], "client": ("10.0.0.1", 1)})
+
+    api.rate_limit(req("1.1.1.1, 203.0.113.9"))
+    # Same real client (appended by the proxy), different spoofed left-most value: still limited.
+    with pytest.raises(HTTPException) as e:
+        api.rate_limit(req("2.2.2.2, 203.0.113.9"))
+    assert e.value.status_code == 429
+    api.rate_limit(req("1.1.1.1, 198.51.100.7"))  # a different real client has its own budget
+    api._hits.clear()
 
 
 def test_index_explorer_endpoints(client):
