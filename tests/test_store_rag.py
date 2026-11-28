@@ -97,7 +97,7 @@ def test_pca_shape():
     assert pca_2d(np.vstack([v for _, _, v in DEMO])).shape == (20, 2)
 
 
-def test_chunking_matches_original_parameters():
+def test_chunking_parameters():
     words = [f"w{i}" for i in range(600)]
     chunks = chunk_text(" ".join(words))
     assert [len(c.split()) for c in chunks] == [250, 250, 160]

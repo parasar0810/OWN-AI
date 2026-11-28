@@ -5,8 +5,7 @@ sorted by ascending distance.
 
 - BruteForce: exact. One vectorised distance computation over all vectors, O(N·d).
 - KDTree:     exact. Median-split binary tree with leaf buckets and branch-and-bound pruning.
-- HNSW:       approximate. Hierarchical Navigable Small World graph (Malkov & Yashunin),
-              a Python port of the original C++ implementation's algorithm and defaults.
+- HNSW:       approximate. Hierarchical Navigable Small World graph (Malkov & Yashunin).
 """
 from __future__ import annotations
 
@@ -67,8 +66,8 @@ class KDTree:
 
     Pruning uses the distance from the query to the splitting hyperplane, |q[ax] - split|.
     That is a valid lower bound for euclidean and manhattan distance. It is **not** a valid
-    bound for cosine distance, which the original C++ used anyway (making cosine KD-tree
-    results occasionally wrong). Here cosine search runs on L2-normalised vectors with
+    bound for cosine distance (using it would make cosine results occasionally wrong), so
+    cosine search runs on L2-normalised vectors with
     euclidean distance, then converts: for unit vectors, 1 - cos = ||a - b||² / 2.
     The tree is rebuilt lazily after inserts or deletes; KD-trees do not rebalance incrementally.
     """
@@ -185,15 +184,15 @@ class KDTree:
 class HNSW:
     """Hierarchical Navigable Small World graph for one fixed metric.
 
-    Defaults follow the original C++: M = 16 links per node (2M on layer 0),
+    Defaults: M = 16 links per node (2M on layer 0),
     ef_construction = 200, level multiplier mL = 1/ln(M), RNG seed 42.
 
     Neighbour selection uses the heuristic from the HNSW paper (Algorithm 4, with
     keepPrunedConnections): a candidate is kept only if it is closer to the base node than
     to every neighbour already kept; remaining slots are filled with the closest pruned
-    candidates. The original C++ kept "the M closest", which on clustered data left the
-    layer-0 graph fragmented (only 73 of 600 nodes reachable in a test) and capped recall
-    at ~93% regardless of ef. ``heuristic=False`` restores the original behaviour.
+    candidates. Simply keeping "the M closest" (``heuristic=False``) leaves the layer-0 graph
+    fragmented on clustered data (only 73 of 600 nodes reachable in a test) and caps recall
+    at ~93% regardless of ef.
     """
 
     name = "hnsw"
@@ -288,7 +287,7 @@ class HNSW:
             self.top_layer, self.entry = level, item_id
 
     def remove(self, item_id: int) -> None:
-        """Remove a node and every link to it. Like the original, this does not repair the
+        """Remove a node and every link to it. This does not repair the
         graph, so heavy deletion can reduce recall; rebuild the index after bulk deletes."""
         if item_id not in self._vec:
             return

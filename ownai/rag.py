@@ -8,9 +8,9 @@ from typing import Protocol
 
 from .store import VectorStore
 
-CHUNK_WORDS = 250     # original C++: 250-word chunks
-OVERLAP_WORDS = 30    # original C++: 30-word overlap
-MAX_DISTANCE = 0.7    # original C++: cosine-distance cutoff for "relevant"
+CHUNK_WORDS = 250     # words per chunk
+OVERLAP_WORDS = 30    # words shared by neighbouring chunks
+MAX_DISTANCE = 0.7    # cosine-distance cutoff for "relevant"
 MAX_DOC_CHARS = 200_000
 
 
@@ -105,7 +105,7 @@ class DocumentIndex:
         if not len(self.store):
             return [], 0.0
         q = self.llm.embed([question])[0]
-        algo = "bruteforce" if len(self.store) < 10 else algorithm  # as the original: exact for tiny sets
+        algo = "bruteforce" if len(self.store) < 10 else algorithm  # exact search for tiny sets
         hits, ms = self.store.search(q, k=k, metric="cosine", algorithm=algo)
         return [{"id": it.id, "title": it.meta["title"], "chunk": it.meta["chunk"], "of": it.meta["of"],
                  "distance": round(d, 4), "relevant": d <= MAX_DISTANCE, "text": it.text} for d, it in hits], ms
@@ -114,7 +114,7 @@ class DocumentIndex:
         passages, _ = self.retrieve(question, k)
         relevant = [p for p in passages if p["relevant"]]
         if not relevant:
-            # Unlike the original prompt ("use your own knowledge"), never answer ungrounded.
+            # Never answer without a relevant passage.
             return Answer(None, False, passages, None,
                           "No passage was close enough to the question (cosine distance ≤ 0.7), so no answer was generated.")
         context = "\n\n".join(f"[{i}] ({p['title']}, part {p['chunk']}/{p['of']})\n{p['text']}" for i, p in enumerate(relevant, 1))

@@ -1,6 +1,6 @@
 """Distance metrics, implemented with NumPy.
 
-All functions return a *distance* (smaller = more similar), matching the original C++:
+All functions return a *distance* (smaller = more similar):
 - euclidean(a, b) = ||a - b||_2
 - manhattan(a, b) = ||a - b||_1
 - cosine(a, b)    = 1 - (a . b) / (||a|| ||b||), and 1.0 if either vector is ~0

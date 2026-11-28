@@ -23,7 +23,7 @@ def test_metric_values():
     assert D.manhattan(a, b) == pytest.approx(2.0)
     assert D.cosine(a, b) == pytest.approx(1.0)
     assert D.cosine(a, 3 * a) == pytest.approx(0.0, abs=1e-12)
-    assert D.cosine(a, np.zeros(2)) == 1.0  # zero vector convention, as in the original
+    assert D.cosine(a, np.zeros(2)) == 1.0  # zero-vector convention
 
 
 @pytest.mark.parametrize("metric", D.METRICS)
@@ -57,7 +57,7 @@ def test_bruteforce_is_exact(metric, data):
 
 @pytest.mark.parametrize("metric", D.METRICS)
 def test_kdtree_is_exact_for_every_metric(metric, data):
-    """Including cosine, where the original C++ pruning bound was invalid."""
+    """Including cosine, where the plane-distance pruning bound is invalid."""
     X, Q = data
     bf, kd = fill(BruteForce(12), X), fill(KDTree(12), X)
     for q in Q:
@@ -126,8 +126,8 @@ def _reachable_layer0(g):
     return len(seen)
 
 
-def test_heuristic_fixes_original_fragmentation(data):
-    """Regression: the original 'keep M closest' selection fragments layer 0 on clustered
+def test_heuristic_prevents_fragmentation(data):
+    """Regression: plain 'keep M closest' selection fragments layer 0 on clustered
     data; the paper's heuristic keeps it connected and restores recall."""
     X, Q = data
     bf = fill(BruteForce(12), X)

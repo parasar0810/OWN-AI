@@ -1,12 +1,11 @@
-"""The 16-dimensional demo collection and keyword encoder, ported from the original project.
+"""The 16-dimensional demo collection and keyword encoder.
 
-The 20 vectors and the keyword lists are copied from the C++ ``loadDemo`` and the original
-web UI's ``textToEmbedding``. Dimensions 0-3 encode "computer science", 4-7 "math",
+20 hand-placed vectors in four topics. Dimensions 0-3 encode "computer science", 4-7 "math",
 8-11 "food", 12-15 "sports".
 
 This encoder is a **hand-built toy for visualising index behaviour**, not a learned
-embedding. Real semantic search uses Ollama embeddings (see ``rag.py``). The original
-added random jitter; this port is deterministic so results are reproducible and testable.
+embedding. Real semantic search uses Ollama embeddings (see ``rag.py``). The encoder is
+deterministic, so results are reproducible and testable.
 """
 from __future__ import annotations
 
@@ -47,7 +46,7 @@ _BLOCKS = {"cs": 0, "math": 4, "food": 8, "sports": 12}
 
 
 def encode_keywords(text: str) -> tuple[np.ndarray, dict[str, float]]:
-    """Deterministic port of the original UI's keyword encoder. Returns (vector, category scores)."""
+    """Deterministic keyword encoder. Returns (vector, category scores)."""
     words = text.lower().split()
     scores = dict.fromkeys(KEYWORDS, 0.0)
     for w in words:

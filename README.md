@@ -2,7 +2,7 @@
 
 Brute-force, KD-tree and HNSW nearest-neighbour search written from scratch in Python and NumPy (no FAISS, no hnswlib), with cosine, euclidean and manhattan distance, a reproducible recall/latency benchmark, a FastAPI service, a React index explorer and a RAG pipeline on local Ollama models.
 
-> **History.** OWN-AI started as a single C++17 server (cpp-httplib), kept unchanged in [`legacy/cpp/`](legacy/cpp). In November 2026 it was reimplemented in Python with AI pair-programming assistance. Every behavioural change is listed, with the test that verifies it, in [`docs/MIGRATION.md`](docs/MIGRATION.md).
+> Built with AI pair-programming assistance. Defects found during development, and the tests that guard them, are listed in [`docs/ENGINEERING_NOTES.md`](docs/ENGINEERING_NOTES.md).
 
 ![Index explorer](docs/screenshots/explorer.png)
 
@@ -22,7 +22,7 @@ Brute-force, KD-tree and HNSW nearest-neighbour search written from scratch in P
 
 ## The HNSW fix
 
-The C++ version linked each new node to its M closest candidates. On clustered data the layer-0 graph fragmented: in a 600-vector test, only **73 of 600** nodes were reachable from the entry point and recall@10 stayed at **0.93** for every `ef`. The neighbour-selection heuristic from Malkov & Yashunin (Algorithm 4, with keepPrunedConnections) keeps the long links between clusters: on the same data **600/600** nodes are reachable and recall@10 is **1.00**. `HNSW(..., heuristic=False)` reproduces the old behaviour, and `tests/test_indexes.py::test_heuristic_fixes_original_fragmentation` checks both.
+Linking each new node to its M closest candidates fragments the graph on clustered data: in a 600-vector test, only **73 of 600** nodes were reachable from the entry point and recall@10 stayed at **0.93** for every `ef`. The neighbour-selection heuristic from Malkov & Yashunin (Algorithm 4, with keepPrunedConnections) keeps the long links between clusters: on the same data **600/600** nodes are reachable and recall@10 is **1.00**. `HNSW(..., heuristic=False)` reproduces the problem, and `tests/test_indexes.py::test_heuristic_prevents_fragmentation` checks both.
 
 ## Benchmarks
 

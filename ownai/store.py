@@ -27,8 +27,8 @@ class VectorStore:
     """Stores items with metadata; searches with any algorithm and metric.
 
     HNSW graphs are metric-specific, so one graph is built lazily per metric on first use
-    and then maintained incrementally. (The C++ original built one cosine graph and reused
-    it for every metric, which silently degraded euclidean/manhattan results.)
+    and then maintained incrementally. (Reusing a cosine graph for every metric would silently
+    degrade euclidean/manhattan results.)
     """
 
     def __init__(self, dims: int | None = None, hnsw_M: int = 16, hnsw_ef_construction: int = 200):
