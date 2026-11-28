@@ -175,3 +175,26 @@ def test_real_ollama_embedding_dimension():
     """Runs only when a real Ollama with the configured embed model is reachable."""
     v = Ollama().embed(["vector search"])[0]
     assert len(v) == 768
+
+
+def test_client_ip_behind_render(monkeypatch):
+    """Render sends X-Forwarded-For = "<client>, <Cloudflare edge>, <Render internal>"."""
+    from starlette.requests import Request
+    monkeypatch.setattr(api, "TRUST_PROXY", True)
+    monkeypatch.setattr(api, "PROXY_HOPS", 3)
+
+    def req(xff):
+        return Request({"type": "http", "headers": [(b"x-forwarded-for", xff.encode())], "client": ("10.28.0.12", 1)})
+
+    assert api.client_ip(req("203.0.113.9, 104.23.1.71, 10.28.0.12")) == "203.0.113.9"
+    # a client-supplied prefix can't change the key
+    assert api.client_ip(req("6.6.6.6, 203.0.113.9, 104.23.1.71, 10.28.0.12")) == "203.0.113.9"
+
+
+def test_rate_limit_follows_the_visitor_across_ip_changes(client, monkeypatch):
+    monkeypatch.setattr(api, "TRUST_PROXY", True)
+    monkeypatch.setattr(api, "LLM_RATE", 2)
+    client.get("/api/documents")  # get a sandbox cookie
+    codes = [client.post("/api/retrieve", json={"question": "graph"}, headers={"x-forwarded-for": f"198.51.100.{i}"}).status_code
+             for i in range(3)]
+    assert codes == [200, 200, 429]

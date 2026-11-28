@@ -31,7 +31,8 @@ LLM_RATE = int(os.getenv("OWNAI_LLM_RATE_PER_MIN", "10"))
 TRUST_PROXY = os.getenv("OWNAI_TRUST_PROXY", "0") == "1"
 # Number of trusted proxies in front of the app. The client IP is the entry they appended,
 # counted from the right; left-most entries are client-controlled and can be spoofed.
-PROXY_HOPS = max(1, int(os.getenv("OWNAI_PROXY_HOPS", "1")))
+# On Render: X-Forwarded-For = "client, Cloudflare edge, Render internal", so use 3.
+PROXY_HOPS = max(1, int(os.getenv("OWNAI_PROXY_HOPS") or ("3" if os.getenv("RENDER") else "1")))
 LLM_GLOBAL_RATE = int(os.getenv("OWNAI_LLM_GLOBAL_PER_MIN", "30"))  # protects a shared API quota
 MAX_DOC_CHARS = int(os.getenv("OWNAI_MAX_DOC_CHARS", "200000"))
 MAX_DOC_SANDBOXES = int(os.getenv("OWNAI_MAX_DOC_SANDBOXES", "100"))
@@ -93,16 +94,27 @@ async def headers(request: Request, call_next):
     return r
 
 
-def rate_limit(request: Request) -> None:
+def client_ip(request: Request) -> str:
     fwd = request.headers.get("x-forwarded-for") if TRUST_PROXY else None
     hops = [h.strip() for h in fwd.split(",") if h.strip()] if fwd else []
-    ip = hops[-min(PROXY_HOPS, len(hops))] if hops else (request.client.host if request.client else "?")
-    now, q = time.monotonic(), _hits[ip]
-    while q and now - q[0] > 60:
-        q.popleft()
-    if len(q) >= LLM_RATE:
-        err(429, "rate_limited", f"Limit is {LLM_RATE} model requests per minute.")
-    q.append(now)
+    return hops[-min(PROXY_HOPS, len(hops))] if hops else (request.client.host if request.client else "?")
+
+
+def rate_limit(request: Request) -> None:
+    """Per-visitor limit, keyed by client IP and (if present) the visitor's sandbox cookie, so
+    a client whose public IP changes between requests is still limited."""
+    keys = [f"ip:{client_ip(request)}"]
+    if request.cookies.get(DOC_COOKIE):
+        keys.append(f"sb:{request.cookies[DOC_COOKIE][:64]}")
+    now = time.monotonic()
+    for key in keys:
+        q = _hits[key]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= LLM_RATE:
+            err(429, "rate_limited", f"Limit is {LLM_RATE} model requests per minute.")
+    for key in keys:
+        _hits[key].append(now)
 
 
 # ------------------------------------------------------------------ models
@@ -174,13 +186,6 @@ def visitor_docs(request: Request, response: Response) -> DocumentIndex:
         _doc_sandboxes[sid] = entry
     response.set_cookie(DOC_COOKIE, sid, max_age=DOC_SANDBOX_TTL_S, httponly=True, samesite="lax", secure=SECURE_COOKIE)
     return entry[0]
-
-
-@app.get("/api/_ipdebug", include_in_schema=False)
-def _ipdebug(request: Request):  # TEMPORARY: echoes the caller's own forwarding headers
-    h = request.headers
-    return {"xff": h.get("x-forwarded-for"), "cf": h.get("cf-connecting-ip"), "tci": h.get("true-client-ip"),
-            "xri": h.get("x-real-ip"), "peer": request.client.host if request.client else None}
 
 
 @app.get("/api/status")
