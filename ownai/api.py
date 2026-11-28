@@ -176,6 +176,13 @@ def visitor_docs(request: Request, response: Response) -> DocumentIndex:
     return entry[0]
 
 
+@app.get("/api/_ipdebug", include_in_schema=False)
+def _ipdebug(request: Request):  # TEMPORARY: echoes the caller's own forwarding headers
+    h = request.headers
+    return {"xff": h.get("x-forwarded-for"), "cf": h.get("cf-connecting-ip"), "tci": h.get("true-client-ip"),
+            "xri": h.get("x-real-ip"), "peer": request.client.host if request.client else None}
+
+
 @app.get("/api/status")
 def status(request: Request, response: Response):
     up = llm.available()
